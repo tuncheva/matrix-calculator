@@ -17,12 +17,11 @@ from typing import Optional
 import numpy as np
 
 from PyQt6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QSpinBox, QLineEdit, QSplitter, QScrollArea,
-    QSizePolicy, QGroupBox, QFrame,
+    QGroupBox,
 )
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QFont
+from PyQt6.QtCore import Qt
 
 from theme import COLORS, OPERATION_INFO
 from engine import MatrixEngine
@@ -31,12 +30,11 @@ from widgets import (
     ChatStepsWidget, show_error_dialog,
 )
 
-
 # Maps button text to engine method signature
 _OP_MAP = {
     "Addition":     ("two", MatrixEngine.add),
     "Subtraction":  ("two", MatrixEngine.subtract),
-    "Scalar x":     ("scalar", MatrixEngine.scalar_multiply),
+    "Scalar ×":     ("scalar", MatrixEngine.scalar_multiply),
     "Multiply":     ("two", MatrixEngine.multiply),
     "Transpose":    ("one", MatrixEngine.transpose),
     "Rank":         ("one", MatrixEngine.rank),
@@ -47,10 +45,9 @@ _OP_MAP = {
 }
 
 _OP_ORDER = [
-    "Addition", "Subtraction", "Scalar x", "Multiply",
+    "Addition", "Subtraction", "Scalar ×", "Multiply",
     "Transpose", "Rank", "Determinant", "Minor", "Cofactor", "Inverse",
 ]
-
 
 class MatrixCalculator(QMainWindow):
     def __init__(self):
@@ -116,8 +113,7 @@ class MatrixCalculator(QMainWindow):
         self._op_info_label.hide()
         left_layout.addWidget(self._op_info_label)
 
-        # Dimension controls — two independent groups, stacked vertically
-        # --- Matrix A dimensions ---
+        # Dimension controls
         dim_a_group = QGroupBox("Matrix A — Dimensions")
         dim_a_lay = QHBoxLayout(dim_a_group)
         dim_a_lay.setSpacing(6)
@@ -143,7 +139,6 @@ class MatrixCalculator(QMainWindow):
 
         left_layout.addWidget(dim_a_group)
 
-        # --- Matrix B dimensions ---
         self._dim_b_group = QGroupBox("Matrix B — Dimensions")
         dim_b_lay = QHBoxLayout(self._dim_b_group)
         dim_b_lay.setSpacing(6)
@@ -181,7 +176,7 @@ class MatrixCalculator(QMainWindow):
         self._scalar_group.hide()
         left_layout.addWidget(self._scalar_group)
 
-        # Matrix inputs — stacked vertically so nothing gets clipped
+        # Matrix inputs
         self._matrix_a = MatrixInputWidget("A")
         left_layout.addWidget(self._matrix_a)
 
@@ -230,6 +225,20 @@ class MatrixCalculator(QMainWindow):
 
     # ── Operation selection ───────────────────────────────────────────
     def _select_operation(self, name: str):
+        # 1. EARLY VALIDATION: Block non-square grids before they can type numbers
+        if name in ["Determinant", "Inverse", "Minor", "Cofactor"]:
+            r = self._spin_a_rows.value()
+            c = self._spin_a_cols.value()
+            if r != c:
+                show_error_dialog(self, "Dimension Error", f"This operation is not possible.\n\n{name} requires a square matrix (rows = cols).\n\nAuto-adjusting Matrix A to {r}×{r}.")
+                self._spin_a_cols.setValue(r)
+                self._matrix_a.set_size(r, r)
+            elif name in ["Minor", "Cofactor"] and r < 2:
+                show_error_dialog(self, "Dimension Error", f"This operation is not possible.\n\n{name} requires a square matrix of at least 2×2.\n\nAuto-adjusting Matrix A to 2×2.")
+                self._spin_a_rows.setValue(2)
+                self._spin_a_cols.setValue(2)
+                self._matrix_a.set_size(2, 2)
+
         self._current_op = name
         for n, btn in self._op_buttons.items():
             btn.setChecked(n == name)
@@ -237,7 +246,6 @@ class MatrixCalculator(QMainWindow):
         info = OPERATION_INFO.get(name, {})
         mode = _OP_MAP[name][0]
 
-        # Info label
         desc = info.get("desc", "")
         formula = info.get("formula", "")
         needs = info.get("needs", "")
@@ -246,7 +254,6 @@ class MatrixCalculator(QMainWindow):
         )
         self._op_info_label.show()
 
-        # Show/hide matrix B and its dimension controls
         if mode == "two":
             self._matrix_b.show()
             self._dim_b_group.show()
@@ -254,20 +261,27 @@ class MatrixCalculator(QMainWindow):
             self._matrix_b.hide()
             self._dim_b_group.hide()
 
-        # Scalar input
         self._scalar_group.setVisible(mode == "scalar")
-
         self._update_compute_state()
 
     # ── Dimension controls ────────────────────────────────────────────
     def _apply_dimensions(self):
-        """Apply both A and B dimensions at once."""
         self._apply_dimensions_a()
         self._apply_dimensions_b()
 
     def _apply_dimensions_a(self):
         r = self._spin_a_rows.value()
         c = self._spin_a_cols.value()
+        
+        # 2. EARLY VALIDATION: Stop user from applying non-square sizes for square operations
+        if self._current_op in ["Determinant", "Inverse", "Minor", "Cofactor"]:
+            if r != c:
+                show_error_dialog(self, "Dimension Error", f"This operation is not possible.\n\n{self._current_op} requires a square matrix (rows = cols).")
+                return  # Abort drawing the grid entirely!
+            if self._current_op in ["Minor", "Cofactor"] and (r < 2 or c < 2):
+                show_error_dialog(self, "Dimension Error", f"This operation is not possible.\n\n{self._current_op} requires a square matrix of at least 2×2.")
+                return  # Abort drawing the grid entirely!
+
         self._matrix_a.set_size(r, c)
         self._update_compute_state()
 
@@ -289,8 +303,7 @@ class MatrixCalculator(QMainWindow):
 
         A = self._matrix_a.get_matrix()
         if A is None:
-            show_error_dialog(self, "Input Error",
-                "Please fill in all cells of Matrix A with valid numbers.")
+            show_error_dialog(self, "Input Error", "Please fill in all cells of Matrix A with valid numbers.")
             return
 
         result = None
@@ -298,35 +311,27 @@ class MatrixCalculator(QMainWindow):
 
         if mode == "one":
             result, steps = func(A)
-
         elif mode == "two":
             B = self._matrix_b.get_matrix()
             if B is None:
-                show_error_dialog(self, "Input Error",
-                    "Please fill in all cells of Matrix B with valid numbers.")
+                show_error_dialog(self, "Input Error", "Please fill in all cells of Matrix B with valid numbers.")
                 return
             result, steps = func(A, B)
-
         elif mode == "scalar":
             txt = self._scalar_input.text().strip()
             if not txt:
-                show_error_dialog(self, "Input Error",
-                    "Please enter a scalar value (k).")
+                show_error_dialog(self, "Input Error", "Please enter a scalar value (k).")
                 return
             try:
                 k = float(txt)
             except ValueError:
-                show_error_dialog(self, "Input Error",
-                    f"'{txt}' is not a valid number for scalar k.")
+                show_error_dialog(self, "Input Error", f"'{txt}' is not a valid number for scalar k.")
                 return
             result, steps = func(A, k)
 
-        # Show steps in chat panel
         self._chat.set_steps(steps)
 
-        # Show result / error
         if result is None:
-            # Error already in steps; also show inline
             err_msg = ""
             for s in steps:
                 if s["type"] == "error":
@@ -345,7 +350,6 @@ class MatrixCalculator(QMainWindow):
 
     # ── UI state helpers ──────────────────────────────────────────────
     def _update_compute_state(self):
-        """Enable/disable Compute button based on inputs."""
         if not self._current_op:
             self._compute_btn.setEnabled(False)
             return
@@ -367,5 +371,5 @@ class MatrixCalculator(QMainWindow):
     def _clear_all(self):
         self._result_widget.clear()
         self._chat.clear()
-        self._apply_dimensions()  # Reset grids
+        self._apply_dimensions()
         self._scalar_input.clear()

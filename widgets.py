@@ -15,7 +15,6 @@ from PyQt6.QtCore import (
     Qt, QPropertyAnimation, QEasingCurve, QRect, QSize, QPoint,
     pyqtSignal,
 )
-from PyQt6.QtGui import QFont
 
 from theme import COLORS
 from engine import MatrixEngine
@@ -23,8 +22,6 @@ from engine import MatrixEngine
 
 # --- Flow Layout ---
 class FlowLayout(QLayout):
-    """Lays widgets left-to-right, wrapping onto new rows when space runs out."""
-
     def __init__(self, parent=None, margin=0, h_spacing=6, v_spacing=6):
         super().__init__(parent)
         self._h = h_spacing
@@ -97,8 +94,6 @@ class CardFrame(QFrame):
 
 # --- Matrix Input Grid ---
 class MatrixInputWidget(QWidget):
-    """Dynamic grid of inputs for one matrix."""
-
     matrixChanged = pyqtSignal()
 
     def __init__(self, label: str = "A", parent=None):
@@ -117,6 +112,7 @@ class MatrixInputWidget(QWidget):
         self._layout.addWidget(self._title)
 
         self._grid_container = QWidget()
+        self._grid_container.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.MinimumExpanding)
         self._grid_layout = QGridLayout(self._grid_container)
         self._grid_layout.setSpacing(4)
         self._grid_layout.setContentsMargins(0, 0, 0, 0)
@@ -136,21 +132,16 @@ class MatrixInputWidget(QWidget):
         if rows == 0 or cols == 0:
             return
 
-        # Column headers
         for j in range(cols):
             lbl = QLabel(f"c{j+1}")
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lbl.setStyleSheet(
-                f"color: {COLORS['text_muted']}; font-size: 10px; font-weight: 600;"
-            )
+            lbl.setStyleSheet(f"color: {COLORS['text_muted']}; font-size: 10px; font-weight: 600;")
             self._grid_layout.addWidget(lbl, 0, j + 1)
 
         for i in range(rows):
             rl = QLabel(f"r{i+1}")
             rl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            rl.setStyleSheet(
-                f"color: {COLORS['text_muted']}; font-size: 10px; font-weight: 600;"
-            )
+            rl.setStyleSheet(f"color: {COLORS['text_muted']}; font-size: 10px; font-weight: 600;")
             self._grid_layout.addWidget(rl, i + 1, 0)
 
             row_cells: List[QLineEdit] = []
@@ -158,6 +149,7 @@ class MatrixInputWidget(QWidget):
                 cell = QLineEdit()
                 cell.setMinimumSize(46, 30)
                 cell.setMaximumSize(72, 38)
+                cell.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 cell.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 cell.setPlaceholderText("0")
                 cell.textChanged.connect(self.matrixChanged.emit)
@@ -191,14 +183,6 @@ class MatrixInputWidget(QWidget):
         self._label = label
         self._title.setText(f"Matrix {label}")
 
-    @property
-    def rows(self):
-        return self._rows
-
-    @property
-    def cols(self):
-        return self._cols
-
     def _animate_in(self):
         eff = QGraphicsOpacityEffect(self._grid_container)
         self._grid_container.setGraphicsEffect(eff)
@@ -213,8 +197,6 @@ class MatrixInputWidget(QWidget):
 
 # --- Result Display ---
 class ResultMatrixWidget(QWidget):
-    """Read-only result display."""
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self._layout = QVBoxLayout(self)
@@ -252,7 +234,7 @@ class ResultMatrixWidget(QWidget):
         self._content.setStyleSheet(
             f"font-family: 'Consolas', 'Courier New', monospace; font-size: 13px;"
             f" color: {COLORS['error']}; background: {COLORS['error_bg']};"
-            f" padding: 10px; border-radius: 8px; border: 1px solid {COLORS['error_border']};"
+            f" padding: 10px; border-radius: 8px; border: 1px solid {COLORS.get('error_border', '#E84A5F')};"
         )
         self.show()
         self._animate_in()
@@ -282,44 +264,42 @@ class ResultMatrixWidget(QWidget):
 
 # --- Chat-Style Step Viewer ---
 class StepBubble(QFrame):
-    """A single chat-style bubble for one step."""
-
-    _STYLE_MAP = {
-        "title": (
-            f"background: {COLORS['accent_bg_solid']}; border: 1px solid {COLORS['accent_hover']};"
-            f" border-radius: 8px; padding: 10px 14px;"
-        ),
-        "text": (
-            f"background: {COLORS['surface']}; border: 1px solid {COLORS['border']};"
-            f" border-radius: 8px; padding: 10px 14px;"
-        ),
-        "matrix": (
-            f"background: {COLORS['bg_alt']}; border: 1px solid {COLORS['border']};"
-            f" border-radius: 8px; padding: 10px 14px;"
-            f" font-family: 'Consolas', 'Courier New', monospace;"
-        ),
-        "calc": (
-            f"background: {COLORS['bg_alt']}; border-left: 3px solid {COLORS['accent_hover']};"
-            f" border-radius: 4px; padding: 10px 14px;"
-            f" font-family: 'Consolas', 'Courier New', monospace;"
-        ),
-        "result": (
-            f"background: {COLORS['accent_bg_solid']}; border: 2px solid {COLORS['accent_hover']};"
-            f" border-radius: 8px; padding: 12px 14px;"
-            f" font-family: 'Consolas', 'Courier New', monospace;"
-        ),
-        "error": (
-            f"background: {COLORS['error_bg']}; border: 1px solid {COLORS['error_border']};"
-            f" border-radius: 8px; padding: 10px 14px;"
-        ),
-    }
-
     def __init__(self, step: Dict[str, str], parent=None):
         super().__init__(parent)
         stype = step.get("type", "text")
         content = step.get("content", "")
 
-        style = self._STYLE_MAP.get(stype, self._STYLE_MAP["text"])
+        STYLE_MAP = {
+            "title": (
+                f"background: {COLORS['accent_bg_solid']}; border: 1px solid {COLORS['accent_hover']};"
+                f" border-radius: 8px; padding: 10px 14px;"
+            ),
+            "text": (
+                f"background: {COLORS['surface']}; border: 1px solid {COLORS['border']};"
+                f" border-radius: 8px; padding: 10px 14px;"
+            ),
+            "matrix": (
+                f"background: {COLORS['bg_alt']}; border: 1px solid {COLORS['border']};"
+                f" border-radius: 8px; padding: 10px 14px;"
+                f" font-family: 'Consolas', 'Courier New', monospace;"
+            ),
+            "calc": (
+                f"background: {COLORS['bg_alt']}; border-left: 3px solid {COLORS['accent_hover']};"
+                f" border-radius: 4px; padding: 10px 14px;"
+                f" font-family: 'Consolas', 'Courier New', monospace;"
+            ),
+            "result": (
+                f"background: {COLORS['accent_bg_solid']}; border: 2px solid {COLORS['accent_hover']};"
+                f" border-radius: 8px; padding: 12px 14px;"
+                f" font-family: 'Consolas', 'Courier New', monospace;"
+            ),
+            "error": (
+                f"background: {COLORS['error_bg']}; border: 1px solid {COLORS.get('error_border', '#E84A5F')};"
+                f" border-radius: 8px; padding: 10px 14px;"
+            ),
+        }
+
+        style = STYLE_MAP.get(stype, STYLE_MAP["text"])
         self.setStyleSheet(style)
 
         lay = QVBoxLayout(self)
@@ -331,39 +311,20 @@ class StepBubble(QFrame):
         lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         if stype == "title":
-            lbl.setStyleSheet(
-                f"color: {COLORS['accent']}; font-size: 14px; font-weight: 700;"
-                " background: transparent; padding: 0;"
-            )
+            lbl.setStyleSheet(f"color: {COLORS['accent']}; font-size: 14px; font-weight: 700; background: transparent; padding: 0;")
         elif stype in ("matrix", "calc"):
-            lbl.setStyleSheet(
-                f"color: {COLORS['text']}; font-size: 12px;"
-                " font-family: 'Consolas', 'Courier New', monospace;"
-                " background: transparent; padding: 0; line-height: 1.4;"
-            )
+            lbl.setStyleSheet(f"color: {COLORS['text']}; font-size: 12px; font-family: 'Consolas', 'Courier New', monospace; background: transparent; padding: 0; line-height: 1.4;")
         elif stype == "result":
-            lbl.setStyleSheet(
-                f"color: {COLORS['accent']}; font-size: 13px; font-weight: 600;"
-                " font-family: 'Consolas', 'Courier New', monospace;"
-                " background: transparent; padding: 0;"
-            )
+            lbl.setStyleSheet(f"color: {COLORS['accent']}; font-size: 13px; font-weight: 600; font-family: 'Consolas', 'Courier New', monospace; background: transparent; padding: 0;")
         elif stype == "error":
-            lbl.setStyleSheet(
-                f"color: {COLORS['error']}; font-size: 13px; font-weight: 500;"
-                " background: transparent; padding: 0;"
-            )
+            lbl.setStyleSheet(f"color: {COLORS['error']}; font-size: 13px; font-weight: 500; background: transparent; padding: 0;")
         else:
-            lbl.setStyleSheet(
-                f"color: {COLORS['text']}; font-size: 13px;"
-                " background: transparent; padding: 0; line-height: 1.5;"
-            )
+            lbl.setStyleSheet(f"color: {COLORS['text']}; font-size: 13px; background: transparent; padding: 0; line-height: 1.5;")
 
         lay.addWidget(lbl)
 
 
 class ChatStepsWidget(QWidget):
-    """Scrollable chat-style panel showing step bubbles."""
-
     def __init__(self, parent=None):
         super().__init__(parent)
         outer = QVBoxLayout(self)
@@ -379,54 +340,68 @@ class ChatStepsWidget(QWidget):
         self._inner = QVBoxLayout(self._container)
         self._inner.setContentsMargins(4, 4, 4, 4)
         self._inner.setSpacing(8)
-        self._inner.addStretch()
-        self._scroll.setWidget(self._container)
-
-        # Placeholder
+        
+        # Add the placeholder
         self._placeholder = QLabel("Run an operation to see step-by-step explanation...")
         self._placeholder.setWordWrap(True)
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._placeholder.setStyleSheet(
-            f"color: {COLORS['text_muted']}; font-size: 13px;"
-            " padding: 40px 20px; background: transparent;"
-        )
-        self._inner.insertWidget(0, self._placeholder)
+        self._placeholder.setStyleSheet(f"color: {COLORS['text_muted']}; font-size: 13px; padding: 40px 20px; background: transparent;")
+        self._inner.addWidget(self._placeholder)
+        
+        # Add the stretch at the very bottom
+        self._inner.addStretch()
+        self._scroll.setWidget(self._container)
 
     def set_steps(self, steps: List[Dict[str, str]]):
-        """Replace all bubbles with the given steps."""
-        # Remove old bubbles (keep the stretch at end)
-        while self._inner.count() > 1:
-            item = self._inner.takeAt(0)
-            w = item.widget()
-            if w:
-                w.deleteLater()
+        # 1. Safely remove old bubbles (Skip the placeholder and the stretch)
+        for i in reversed(range(self._inner.count())):
+            item = self._inner.itemAt(i)
+            if item and item.widget():
+                w = item.widget()
+                if w != self._placeholder:
+                    self._inner.takeAt(i)
+                    w.deleteLater()
 
+        # 2. Hide the placeholder
         self._placeholder.hide()
 
-        # Insert new bubbles before the stretch
-        for i, step in enumerate(steps):
+        # 3. Insert new bubbles just before the stretch space at the end
+        for step in steps:
             bubble = StepBubble(step)
             self._inner.insertWidget(self._inner.count() - 1, bubble)
 
-        # Scroll to top
+        # 4. Scroll back to the top
         self._scroll.verticalScrollBar().setValue(0)
 
     def clear(self):
-        while self._inner.count() > 1:
-            item = self._inner.takeAt(0)
-            w = item.widget()
-            if w:
-                w.deleteLater()
+        # Safely remove all bubbles (Skip the placeholder and the stretch)
+        for i in reversed(range(self._inner.count())):
+            item = self._inner.itemAt(i)
+            if item and item.widget():
+                w = item.widget()
+                if w != self._placeholder:
+                    self._inner.takeAt(i)
+                    w.deleteLater()
+                    
+        # Bring the placeholder back
         self._placeholder.show()
-        self._inner.insertWidget(0, self._placeholder)
-
 
 # --- Error Dialog Utility ---
 def show_error_dialog(parent, title: str, message: str):
-    """Show a modal error dialog with dark styling."""
+    """Show a modal error dialog box with the given title and message."""
     dlg = QMessageBox(parent)
     dlg.setWindowTitle(title)
     dlg.setIcon(QMessageBox.Icon.Warning)
     dlg.setText(message)
     dlg.setStandardButtons(QMessageBox.StandardButton.Ok)
+    
+    # Apply standard app colors to the dialog to keep the theme consistent
+    dlg.setStyleSheet(
+        f"QMessageBox {{ background-color: {COLORS['bg']}; color: {COLORS['text']}; }}"
+        f"QLabel {{ color: {COLORS['text']}; font-size: 13px; }}"
+        f"QPushButton {{ background-color: {COLORS['surface']}; color: {COLORS['text']};"
+        f" border: 1px solid {COLORS['border']}; border-radius: 4px; padding: 6px 16px; }}"
+        f"QPushButton:hover {{ background-color: {COLORS['surface_hover']}; }}"
+    )
+    
     dlg.exec()
