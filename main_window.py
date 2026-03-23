@@ -254,12 +254,33 @@ class MatrixCalculator(QMainWindow):
         )
         self._op_info_label.show()
 
+        # Show warnings before users enter digits
+        r = self._spin_a_rows.value()
+        c = self._spin_a_cols.value()
+        
+        if name in ["Determinant", "Inverse", "Minor", "Cofactor"]:
+            if name in ["Minor", "Cofactor"]:
+                if r < 2 or c < 2:
+                    self._matrix_a.show_warning(f"⚠ {name} requires a square matrix of at least 2×2. Current: {r}×{c}")
+                elif r != c:
+                    self._matrix_a.show_warning(f"⚠ {name} requires a square matrix (rows = cols). Current: {r}×{c}")
+                else:
+                    self._matrix_a.hide_warning()
+            else:
+                if r != c:
+                    self._matrix_a.show_warning(f"⚠ {name} requires a square matrix (rows = cols). Current: {r}×{c}")
+                else:
+                    self._matrix_a.hide_warning()
+        else:
+            self._matrix_a.hide_warning()
+
         if mode == "two":
             self._matrix_b.show()
             self._dim_b_group.show()
         else:
             self._matrix_b.hide()
             self._dim_b_group.hide()
+            self._matrix_b.hide_warning()
 
         self._scalar_group.setVisible(mode == "scalar")
         self._update_compute_state()
@@ -281,15 +302,86 @@ class MatrixCalculator(QMainWindow):
             if self._current_op in ["Minor", "Cofactor"] and (r < 2 or c < 2):
                 show_error_dialog(self, "Dimension Error", f"This operation is not possible.\n\n{self._current_op} requires a square matrix of at least 2×2.")
                 return  # Abort drawing the grid entirely!
+        
+        # Validate compatibility with Matrix B for two-matrix operations
+        if self._current_op and _OP_MAP[self._current_op][0] == "two":
+            r_b = self._spin_b_rows.value()
+            c_b = self._spin_b_cols.value()
+            
+            if self._current_op in ["Addition", "Subtraction"]:
+                # Addition and Subtraction require matching dimensions
+                if r != r_b or c != c_b:
+                    show_error_dialog(self, "Dimension Error", 
+                        f"This operation is not possible.\n\n{self._current_op} requires both matrices to have the same dimensions.\n\n"
+                        f"Matrix A: {r}×{c}\nMatrix B: {r_b}×{c_b}")
+                    return
+            elif self._current_op == "Multiply":
+                # Multiplication requires A's columns to match B's rows
+                if c != r_b:
+                    show_error_dialog(self, "Dimension Error", 
+                        f"This operation is not possible.\n\nMatrix multiplication requires A's columns to equal B's rows.\n\n"
+                        f"Matrix A: {r}×{c} (columns: {c})\nMatrix B: {r_b}×{c_b} (rows: {r_b})")
+                    return
 
         self._matrix_a.set_size(r, c)
+        
+        # Show warning if dimensions don't match operation requirements
+        if self._current_op in ["Determinant", "Inverse", "Minor", "Cofactor"]:
+            if self._current_op in ["Minor", "Cofactor"]:
+                if r < 2 or c < 2:
+                    self._matrix_a.show_warning(f"⚠ {self._current_op} requires a square matrix of at least 2×2. Current: {r}×{c}")
+                elif r != c:
+                    self._matrix_a.show_warning(f"⚠ {self._current_op} requires a square matrix (rows = cols). Current: {r}×{c}")
+                else:
+                    self._matrix_a.hide_warning()
+            else:
+                if r != c:
+                    self._matrix_a.show_warning(f"⚠ {self._current_op} requires a square matrix (rows = cols). Current: {r}×{c}")
+                else:
+                    self._matrix_a.hide_warning()
+        else:
+            self._matrix_a.hide_warning()
+        
         self._update_compute_state()
 
     def _apply_dimensions_b(self):
         if self._current_op and _OP_MAP[self._current_op][0] == "two":
-            r = self._spin_b_rows.value()
-            c = self._spin_b_cols.value()
-            self._matrix_b.set_size(r, c)
+            r_a = self._spin_a_rows.value()
+            c_a = self._spin_a_cols.value()
+            r_b = self._spin_b_rows.value()
+            c_b = self._spin_b_cols.value()
+            
+            # Validate dimensions based on operation
+            if self._current_op in ["Addition", "Subtraction"]:
+                # Addition and Subtraction require matching dimensions
+                if r_a != r_b or c_a != c_b:
+                    show_error_dialog(self, "Dimension Error", 
+                        f"This operation is not possible.\n\n{self._current_op} requires both matrices to have the same dimensions.\n\n"
+                        f"Matrix A: {r_a}×{c_a}\nMatrix B: {r_b}×{c_b}")
+                    return
+            elif self._current_op == "Multiply":
+                # Multiplication requires A's columns to match B's rows
+                if c_a != r_b:
+                    show_error_dialog(self, "Dimension Error", 
+                        f"This operation is not possible.\n\nMatrix multiplication requires A's columns to equal B's rows.\n\n"
+                        f"Matrix A: {r_a}×{c_a} (columns: {c_a})\nMatrix B: {r_b}×{c_b} (rows: {r_b})")
+                    return
+            
+            self._matrix_b.set_size(r_b, c_b)
+            
+            # Check for warnings
+            if self._current_op in ["Addition", "Subtraction"]:
+                if r_a != r_b or c_a != c_b:
+                    self._matrix_b.show_warning(
+                        f"⚠ {self._current_op} requires matching dimensions. A: {r_a}×{c_a}, B: {r_b}×{c_b}")
+                else:
+                    self._matrix_b.hide_warning()
+            elif self._current_op == "Multiply":
+                if c_a != r_b:
+                    self._matrix_b.show_warning(
+                        f"⚠ Multiply requires A's columns ({c_a}) to equal B's rows ({r_b})")
+                else:
+                    self._matrix_b.hide_warning()
         else:
             self._matrix_b.set_size(0, 0)
         self._update_compute_state()

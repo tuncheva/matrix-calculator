@@ -111,6 +111,17 @@ class MatrixInputWidget(QWidget):
         self._title.setObjectName("sectionTitle")
         self._layout.addWidget(self._title)
 
+        # Warning label
+        self._warning_label = QLabel("")
+        self._warning_label.setWordWrap(True)
+        self._warning_label.setStyleSheet(
+            f"color: {COLORS['error']}; font-size: 11px; font-weight: 500;"
+            f" background: {COLORS['error_bg']}; padding: 6px 8px; border-radius: 4px;"
+            f" border: 1px solid {COLORS.get('error_border', '#E84A5F')};"
+        )
+        self._warning_label.hide()
+        self._layout.addWidget(self._warning_label)
+
         self._grid_container = QWidget()
         self._grid_container.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.MinimumExpanding)
         self._grid_layout = QGridLayout(self._grid_container)
@@ -178,6 +189,16 @@ class MatrixInputWidget(QWidget):
 
     def is_filled(self) -> bool:
         return self.get_matrix() is not None
+
+    def show_warning(self, message: str):
+        """Display a warning message above the input grid."""
+        self._warning_label.setText(message)
+        self._warning_label.show()
+
+    def hide_warning(self):
+        """Hide the warning message."""
+        self._warning_label.hide()
+        self._warning_label.setText("")
 
     def set_label(self, label: str):
         self._label = label
